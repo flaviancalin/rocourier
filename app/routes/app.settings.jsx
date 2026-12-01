@@ -118,8 +118,9 @@ export async function action({ request }) {
   if (intent === "test-smartbill") {
     const settings = await prisma.shopSettings.findUnique({ where: { shop: session.shop } });
     try {
-      await smartbillTestConnection({ email: settings.smartbillEmail, token: settings.smartbillToken, cif: settings.smartbillCompanyCIF });
-      return json({ testResult: { courier: "smartbill", success: true } });
+      // The invoice series of the account: the merchant picks one instead of typing it
+      const { series } = await smartbillTestConnection({ email: settings.smartbillEmail, token: settings.smartbillToken, cif: settings.smartbillCompanyCIF });
+      return json({ testResult: { courier: "smartbill", success: true, series } });
     } catch (e) {
       return json({ testResult: { courier: "smartbill", success: false, error: e.message } });
     }
@@ -446,6 +447,7 @@ export default function Settings() {
   const [smartbillToken,      setSmartbillToken]      = useState("");
   const [smartbillCompanyCIF, setSmartbillCompanyCIF] = useState(settings.smartbillCompanyCIF || "");
   const [smartbillSeries,     setSmartbillSeries]     = useState(settings.smartbillSeries     || "");
+  const [smartbillSeriesList, setSmartbillSeriesList] = useState(null);
   const [smartbillTVA,        setSmartbillTVA]        = useState(settings.smartbillTVA        || "21");
   const [smartbillCurrency,   setSmartbillCurrency]   = useState(settings.smartbillCurrency   || "RON");
 
@@ -513,6 +515,12 @@ export default function Settings() {
         : actionData.styleResult.style === "widget" ? "✅ Salvat. Checkout-ul arată acum doar opțiunea aleasă în coș." : "✅ Salvat. Checkout-ul arată lista de opțiuni Picklo.");
     }
     else if (actionData?.saved) setToast(`✅ ${t("save_settings")}!`);
+    else if (actionData?.testResult?.success && actionData.testResult.courier === "smartbill" && actionData.testResult.series) {
+      const list = actionData.testResult.series;
+      setSmartbillSeriesList(list);
+      if (list.length && !list.includes(smartbillSeries)) setSmartbillSeries(list[0]);
+      setToast(list.length ? `✅ ${t("conn_success")} — serii: ${list.join(", ")}` : `⚠️ ${t("conn_success")}, dar contul nu are nicio serie de facturi`);
+    }
     else if (actionData?.testResult?.success) setToast(`✅ ${t("conn_success")}`);
     else if (actionData?.testResult?.success === false) setToast(`❌ ${actionData.testResult.error}`);
     else if (actionData?.carrierResult) {
@@ -1316,7 +1324,11 @@ export default function Settings() {
                           <TextField label="Token API" value={smartbillToken} onChange={setSmartbillToken} type="password" placeholder="Lasa gol pentru a pastra token-ul existent" autoComplete="new-password" />
                           <FormLayout.Group>
                             <TextField label="CIF firma (ex: RO12345678)" value={smartbillCompanyCIF} onChange={setSmartbillCompanyCIF} autoComplete="off" />
-                            <TextField label="Serie factura (ex: FACT)" value={smartbillSeries} onChange={setSmartbillSeries} autoComplete="off" />
+                            {smartbillSeriesList?.length
+                              ? <Select label="Serie factură" value={smartbillSeries} onChange={setSmartbillSeries}
+                                  options={smartbillSeriesList.map((x) => ({ label: x, value: x }))} helpText="Seriile din contul SmartBill. Apasă Salvează." />
+                              : <TextField label="Serie factura (ex: FACT)" value={smartbillSeries} onChange={setSmartbillSeries} autoComplete="off"
+                                  helpText="Trebuie să existe în SmartBill. Testează conexiunea ca să alegi din seriile contului." />}
                           </FormLayout.Group>
                           <FormLayout.Group>
                             <TextField label="TVA (%)" value={smartbillTVA} onChange={setSmartbillTVA} type="number" min="0" max="30" autoComplete="off" />
