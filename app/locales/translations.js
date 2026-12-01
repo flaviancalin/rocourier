@@ -2,6 +2,7 @@
 // Internal admin UI translations — 5 languages
 
 import { T2 } from "./translations-v2.js";
+import { T_INVOICE } from "./translations-invoice.js";
 
 export const T = {
   ro: {
@@ -2816,5 +2817,6 @@ export const T = {
 
 // Strings added with DPD, FGO, returns and the other v2 features
 for (const lang of Object.keys(T2)) Object.assign(T[lang], T2[lang]);
+for (const lang of Object.keys(T_INVOICE)) Object.assign(T[lang], T_INVOICE[lang]);
 
 export default T;

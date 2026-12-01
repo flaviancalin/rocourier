@@ -9,6 +9,8 @@ import { getOrder } from "../models/order.server.js";
 import { orderWarnings, courierFromRules } from "../services/order-checks.server.js";
 import { listActivity } from "../services/activity.server.js";
 import { prisma } from "../db.server.js";
+import { invoiceSetup } from "../services/invoice.server.js";
+import { InvoiceStep, InvoiceCard, defaultInvoiceOptions } from "../components/Invoice.jsx";
 import { useEffect, useState } from "react";
 import { useTranslation } from "../context/i18n.jsx";
 import {
@@ -32,10 +34,11 @@ export async function loader({ request, params }) {
       multiLocationEnabled: true, autoCourierMode: true,
     },
   });
-  const [warnings, activity, returns] = await Promise.all([
+  const [warnings, activity, returns, fullSettings] = await Promise.all([
     order.awbNumber ? [] : orderWarnings(session.shop, order, settings),
     listActivity(session.shop, { orderId: order.id, take: 30 }),
     prisma.returnRequest.findMany({ where: { shop: session.shop, orderId: order.id }, orderBy: { createdAt: "desc" }, omit: { returnLabelRef: true } }),
+    prisma.shopSettings.findUnique({ where: { shop: session.shop } }),
   ]);
   // Routing rules suggest a courier for the AWB wizard
   const suggestedCourier = order.awbNumber ? null : courierFromRules({ ...settings, routingRules: settings?.routingRules }, order);
@@ -51,7 +54,8 @@ export async function loader({ request, params }) {
     const suggested = locations.find((l) => l.shopifyLocationId === assigned[0]?.shopifyLocationId) || null;
     shipFrom = { locations, current, suggestedId: suggested?.id || "", split: assigned.length > 1 ? assigned.map((a) => a.name) : null };
   }
-  return json({ order, settings, warnings, activity, returns, suggestedCourier, profit, shipFrom });
+  // Invoicing: provider name and series only — the credentials stay on the server
+  return json({ order, settings, warnings, activity, returns, suggestedCourier, profit, shipFrom, invoice: invoiceSetup(fullSettings) });
 }
 
 // ── Static service lists (fallback if live fetch fails) ───────────────────────
@@ -175,7 +179,7 @@ function RateCompare({ orderId, current, auto, onChoose }) {
 }
 
 export default function OrderDetail() {
-  const { order, settings, warnings = [], activity = [], returns = [], suggestedCourier, profit, shipFrom } = useLoaderData();
+  const { order, settings, warnings = [], activity = [], returns = [], suggestedCourier, profit, shipFrom, invoice: invoiceSetupInfo = { enabled: false } } = useLoaderData();
   const navigate = useNavigate();
   const { t }    = useTranslation();
   const FAN_OBSERVATIONS = FAN_OBS_KEYS.map((k) => t(k));
@@ -189,6 +193,7 @@ export default function OrderDetail() {
   const [trackEvents, setTrackEvents] = useState(order.events || []);
   const [wizardOpen, setWizardOpen]   = useState(false);
   const [wizardStep, setWizardStep]   = useState(1);
+  const [invoiceOpts, setInvoiceOpts] = useState(() => defaultInvoiceOptions(invoiceSetupInfo, order));
   const [deleteOpen, setDeleteOpen]   = useState(false);
   const [toast, setToast]             = useState(null);
   const [error, setError]             = useState(null);
@@ -300,6 +305,7 @@ export default function OrderDetail() {
     if (c !== courier) { setCourier(c); setFanObservations([]); }
     setWizardStep(1);
     setError(null);
+    setInvoiceOpts(defaultInvoiceOptions(invoiceSetupInfo, order));
     setWizardOpen(true);
     setLoadingServices(true);
     try {
@@ -367,16 +373,21 @@ export default function OrderDetail() {
           notifyCustomer:   notifyCustomer   || undefined,
           markAsDispatched: markAsDispatched || undefined,
           shipFromLocationId: shipFromId || undefined,
+          invoice: invoiceSetupInfo.enabled && invoiceOpts.issue ? invoiceOpts : undefined,
         }),
       });
       const data = await res.json();
       if (data.success) {
-        setToast(t("awb_generated_toast", { n: data.awbNumber }));
+        setToast(data.invoiceError
+          ? t("inv_awb_ok_inv_fail", { awb: data.awbNumber, error: data.invoiceError })
+          : data.invoice?.number
+            ? t("inv_awb_and_inv", { awb: data.awbNumber, number: `${data.invoice.series}${data.invoice.number}` })
+            : t("awb_generated_toast", { n: data.awbNumber }));
         setWizardOpen(false);
         setTimeout(() => navigate(`/app/order-detail/${order.id}`, { replace: true }), 1200);
       } else {
         setError(data.error || "AWB generation failed");
-        setWizardStep(4); // stay on last step to show error
+        setWizardStep(5); // stay on last step to show error
       }
     } catch (e) {
       setError(e.message);
@@ -449,7 +460,7 @@ export default function OrderDetail() {
   const showPickup     = needsPickupPoint(courier, service, glsParcelShop);
 
   function StepIndicator() {
-    const steps = [t("step_courier"), t("step_recipient"), t("step_content"), t("step_notes")];
+    const steps = [t("step_courier"), t("step_recipient"), t("step_content"), t("step_billing"), t("step_notes")];
     return (
       <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", marginBottom: 20, border: "1px solid #ddd" }}>
         {steps.map((label, i) => {
@@ -466,7 +477,7 @@ export default function OrderDetail() {
                 background: active ? "#008060" : done ? "#00a374" : "#f5f5f5",
                 color: (active || done) ? "#fff" : "#555",
                 cursor: done ? "pointer" : "default",
-                borderRight: i < 3 ? "1px solid rgba(255,255,255,0.25)" : "none",
+                borderRight: i < steps.length - 1 ? "1px solid rgba(255,255,255,0.25)" : "none",
                 userSelect: "none",
               }}
             >
@@ -786,6 +797,10 @@ export default function OrderDetail() {
   }
 
   function renderStep4() {
+    return <InvoiceStep setup={invoiceSetupInfo} order={order} value={invoiceOpts} onChange={setInvoiceOpts} email={recipientEmail || order.customerEmail} />;
+  }
+
+  function renderStep5() {
     return (
       <BlockStack gap="400">
         {error && <Banner tone="critical" title={t("wizard_error_title")} onDismiss={() => setError(null)}>
@@ -841,6 +856,11 @@ export default function OrderDetail() {
               {" · "}{t("weight_label")}: <strong>{weight} kg</strong>
               {" · "}{t("wizard_packages_short")}: <strong>{packageCount}</strong>
             </Text>
+            {invoiceSetupInfo.enabled && (
+              <Text variant="bodySm" tone="subdued">
+                {t("inv_summary")}: <strong>{invoiceOpts.issue ? `${t("inv_summary_yes")} (${invoiceSetupInfo.providerName})` : t("wizard_no")}</strong>
+              </Text>
+            )}
           </BlockStack>
         </Card>
       </BlockStack>
@@ -989,6 +1009,12 @@ export default function OrderDetail() {
           </Layout.Section>
 
           <Layout.Section variant="oneThird">
+            {(invoiceSetupInfo.enabled || order.invoiceNumber) && (
+              <Box paddingBlockEnd="400">
+                <InvoiceCard setup={invoiceSetupInfo} order={order} onToast={setToast}
+                  onChanged={() => navigate(`/app/order-detail/${order.id}`, { replace: true })} />
+              </Box>
+            )}
             <Card>
               <BlockStack gap="300">
                 <InlineStack align="space-between">
@@ -1095,13 +1121,14 @@ export default function OrderDetail() {
           {wizardStep === 2 && renderStep2()}
           {wizardStep === 3 && renderStep3()}
           {wizardStep === 4 && renderStep4()}
+          {wizardStep === 5 && renderStep5()}
 
           {/* Navigation */}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 24, paddingTop: 16, borderTop: "1px solid #e0e0e0" }}>
             {wizardStep > 1 && (
               <Button onClick={() => setWizardStep((s) => s - 1)}>{t("wizard_prev")}</Button>
             )}
-            {wizardStep < 4 ? (
+            {wizardStep < 5 ? (
               <Button
                 variant="primary"
                 onClick={() => {

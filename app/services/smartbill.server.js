@@ -44,7 +44,7 @@ export async function smartbillCreateInvoice({ email, token, cif, series, tva, c
   const products = order.lineItems.map((i) => line(i.name, i.sku, i.quantity, i.unitPrice));
   if (order.shippingTotal > 0) products.push({ ...line("Transport", "", 1, order.shippingTotal), isService: true });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = order.issueDate || new Date().toISOString().slice(0, 10);
   const data = await request("/invoice/v2", {
     method: "POST", email, token,
     body: {
@@ -52,6 +52,8 @@ export async function smartbillCreateInvoice({ email, token, cif, series, tva, c
       seriesName: series,
       issueDate: today,
       dueDate: today,
+      // SmartBill emails the invoice from the merchant's account (template set in SmartBill)
+      ...(order.sendEmail && order.customerEmail ? { sendEmail: true } : {}),
       client: {
         name: (order.customerCompany && order.customerVatCode ? order.customerCompany : order.customerName) || "Client",
         ...(order.customerCompany && order.customerVatCode ? { vatCode: order.customerVatCode, ...(order.customerRegCom ? { regCom: order.customerRegCom } : {}) } : {}),
@@ -68,7 +70,7 @@ export async function smartbillCreateInvoice({ email, token, cif, series, tva, c
       language: "RO",
       precision: 2,
       products,
-      mentions: `Comanda Shopify ${order.shopifyOrderName || ""}`.trim(),
+      mentions: order.mentions || `Comanda Shopify ${order.shopifyOrderName || ""}`.trim(),
     },
   });
   return { series: data.series || series, number: String(data.number), url: data.documentViewUrl || data.documentUrl || null };

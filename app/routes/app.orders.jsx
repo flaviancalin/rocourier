@@ -8,6 +8,8 @@ import { authenticate } from "../shopify.server.js";
 import { getOrders } from "../models/order.server.js";
 import { warningsForOrders } from "../services/order-checks.server.js";
 import { prisma } from "../db.server.js";
+import { invoiceSetup } from "../services/invoice.server.js";
+import { InvoiceStep, defaultInvoiceOptions } from "../components/Invoice.jsx";
 import { useState, useEffect } from "react";
 import {
   Page, Layout, Card, Tabs, Badge, Button, Text,
@@ -33,7 +35,7 @@ export async function loader({ request }) {
   const method  = url.searchParams.get("method")  || "";
   const search  = url.searchParams.get("search")  || "";
 
-  const [result, settings] = await Promise.all([
+  const [result, settings, fullSettings] = await Promise.all([
     getOrders({
       shop,
       page,
@@ -47,12 +49,14 @@ export async function loader({ request }) {
       where: { shop },
       select: { fanEnabled: true, samedayEnabled: true, cargusEnabled: true, glsEnabled: true, packetaEnabled: true, dpdEnabled: true, planType: true, awbCount: true, validateAddresses: true, refusalWarnThreshold: true },
     }),
+    prisma.shopSettings.findUnique({ where: { shop } }),
   ]);
   // Problems to fix before the AWB (address, phone, locker) + customers who refused parcels
   const pending = result.orders.filter((o) => !o.awbNumber);
   const warnings = pending.length ? await warningsForOrders(shop, pending, settings) : {};
 
-  return json({ ...result, filters: { status, courier, method, search }, settings: settings || {}, warnings });
+  // Invoicing: only what the UI needs (provider name, series) — never the credentials
+  return json({ ...result, filters: { status, courier, method, search }, settings: settings || {}, warnings, invoice: invoiceSetup(fullSettings) });
 }
 
 // ─── FAN observation keys (translated inside component) ───────────────────────
@@ -173,7 +177,7 @@ const STATUS_TONES = {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function OrdersPage() {
-  const { orders, total, totalPages, page, filters, settings, warnings = {} } = useLoaderData();
+  const { orders, total, totalPages, page, filters, settings, warnings = {}, invoice: invoiceSetupInfo = { enabled: false } } = useLoaderData();
   const navigate = useNavigate();
   const { t } = useTranslation();
   const FAN_OBSERVATIONS = FAN_OBS_KEYS.map((k) => t(k));
@@ -199,7 +203,7 @@ export default function OrdersPage() {
   const [liveServices, setLiveServices]       = useState({});
   const [loadingServices, setLoadingServices] = useState(false);
 
-  // ── Single-order 4-step wizard state ───────────────────────────────────────
+  // ── Single-order 5-step wizard state ───────────────────────────────────────
   const [activeOrder, setActiveOrder]         = useState(null);
   const [singleWizardOpen, setSingleWizardOpen] = useState(false);
   const [singleWizardStep, setSingleWizardStep] = useState(1);
@@ -246,6 +250,12 @@ export default function OrdersPage() {
   const [swDispatched, setSwDispatched]       = useState(false);
   const [swEstPrice, setSwEstPrice]           = useState(null);
   const [swEstLoading, setSwEstLoading]       = useState(false);
+  const [swInvoice, setSwInvoice]             = useState(() => defaultInvoiceOptions(null, null));
+  // Bulk invoices
+  const [bulkInvOpen, setBulkInvOpen]         = useState(false);
+  const [bulkInvOpts, setBulkInvOpts]         = useState(() => ({ ...defaultInvoiceOptions(null, null), issue: true }));
+  const [bulkInvBusy, setBulkInvBusy]         = useState(false);
+  const [bulkInvResult, setBulkInvResult]     = useState(null);
 
   const [activeTab, setActiveTab]     = useState(0);
   const [expandedRows, setExpandedRows] = useState([]);
@@ -355,6 +365,24 @@ export default function OrdersPage() {
       setToastMsg(`${t("error")}: ${e.message}`);
     } finally {
       setBulkFulfilling(false);
+    }
+  }
+
+  async function handleBulkInvoices() {
+    setBulkInvBusy(true); setBulkInvResult(null);
+    try {
+      const res = await fetch("/api/invoice", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intent: "bulk-issue", orderIds: selectedOrders, ...bulkInvOpts }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+      setBulkInvResult(data);
+      setToastMsg(t("inv_bulk_done", { issued: data.issued, skipped: data.skipped, failed: data.failed }));
+    } catch (e) {
+      setBulkInvResult({ error: e.message });
+    } finally {
+      setBulkInvBusy(false);
     }
   }
 
@@ -480,6 +508,7 @@ export default function OrdersPage() {
     setSwCod(String(o.codAmount || 0)); setSwDeclared("0"); setSwPayer("recipient");
     setSwNotes(""); setSwNotify(false); setSwDispatched(false);
     setSwEstPrice(null); setSwEstLoading(false);
+    setSwInvoice(defaultInvoiceOptions(invoiceSetupInfo, o));
     setSingleWizardOpen(true);
     if (needsPickupPoint(c, svc, isPickup && c === "gls")) {
       // defer so activeOrder is set
@@ -518,16 +547,21 @@ export default function OrdersPage() {
           pickupPointIdOverride: swPickupPoint?.externalId || undefined,
           notifyCustomer: swNotify || undefined,
           markAsDispatched: swDispatched || undefined,
+          invoice: invoiceSetupInfo.enabled && swInvoice.issue ? swInvoice : undefined,
         }),
       });
       const data = await res.json();
       if (data.success) {
-        setToastMsg(`AWB generat: ${data.awbNumber}`);
+        setToastMsg(data.invoiceError
+          ? t("inv_awb_ok_inv_fail", { awb: data.awbNumber, error: data.invoiceError })
+          : data.invoice?.number
+            ? t("inv_awb_and_inv", { awb: data.awbNumber, number: `${data.invoice.series}${data.invoice.number}` })
+            : `AWB generat: ${data.awbNumber}`);
         setSingleWizardOpen(false);
         setTimeout(() => navigate(window.location.pathname + window.location.search), 800);
       } else {
         setSingleError(data.error || "Eroare la generare AWB");
-        setSingleWizardStep(4);
+        setSingleWizardStep(5);
       }
     } catch (e) { setSingleError(e.message); }
     finally { setSingleGenerating(false); }
@@ -705,6 +739,11 @@ export default function OrdersPage() {
                     </>
                   )}
                   {!isMobile && <Button onClick={handlePackingSlip}>{t("packing_slip", { n: selectedOrders.length })}</Button>}
+                  {invoiceSetupInfo.enabled && (
+                    <Button onClick={() => { setBulkInvResult(null); setBulkInvOpts({ ...defaultInvoiceOptions(invoiceSetupInfo, null), issue: true }); setBulkInvOpen(true); }}>
+                      {t("inv_bulk", { n: selectedOrders.length })}
+                    </Button>
+                  )}
                   <Button variant="plain" onClick={() => setSelectedOrders([])}>{isMobile ? "✕" : t("cancel_selection")}</Button>
                   <span style={{ marginLeft:"auto", display:"flex", alignItems:"center" }}>
                     <Text tone="subdued">{selectedOrders.length} {t("selected")}</Text>
@@ -1295,11 +1334,11 @@ export default function OrdersPage() {
         </Modal>
       )}
 
-      {/* ── Single-order 4-step AWB wizard ─────────────────────────────── */}
+      {/* ── Single-order 5-step AWB wizard ─────────────────────────────── */}
       {singleWizardOpen && activeOrder && (() => {
         const swShowPickup = needsPickupPoint(swCourier, swService, swGlsShop);
         const swServiceOpts = liveServices[swCourier] || FULL_COURIER_SERVICES[swCourier] || [{ label: "Standard", value: "standard" }];
-        const swSteps = [t("step_courier"), t("step_recipient"), t("step_content"), t("step_notes")];
+        const swSteps = [t("step_courier"), t("step_recipient"), t("step_content"), t("step_billing"), t("step_notes")];
 
         function SwStepIndicator() {
           if (isMobile) {
@@ -1339,7 +1378,7 @@ export default function OrdersPage() {
                     background: active ? "#008060" : done ? "#00a374" : "#f5f5f5",
                     color: (active || done) ? "#fff" : "#555",
                     cursor: done ? "pointer" : "default",
-                    borderRight: i < 3 ? "1px solid rgba(255,255,255,0.25)" : "none",
+                    borderRight: i < swSteps.length - 1 ? "1px solid rgba(255,255,255,0.25)" : "none",
                     userSelect:"none",
                   }}>{n}. {label}</div>
                 );
@@ -1557,6 +1596,10 @@ export default function OrdersPage() {
         }
 
         function renderSwStep4() {
+          return <InvoiceStep setup={invoiceSetupInfo} order={activeOrder} value={swInvoice} onChange={setSwInvoice} email={swEmail || activeOrder.customerEmail} />;
+        }
+
+        function renderSwStep5() {
           return (
             <BlockStack gap="400">
               {singleError && <Banner tone="critical" title={t("error")} onDismiss={() => setSingleError(null)}><Text>{singleError}</Text></Banner>}
@@ -1605,6 +1648,9 @@ export default function OrdersPage() {
                     {" · "}{t("weight_label")}: <strong>{swWeight} kg</strong>
                     {" · "}{t("wizard_packages_short")}: <strong>{swPkgCount}</strong>
                   </Text>
+                  {invoiceSetupInfo.enabled && (
+                    <Text variant="bodySm" tone="subdued">{t("inv_summary")}: <strong>{swInvoice.issue ? `${t("inv_summary_yes")} (${invoiceSetupInfo.providerName})` : t("wizard_no")}</strong></Text>
+                  )}
                 </BlockStack>
               </Card>
             </BlockStack>
@@ -1620,9 +1666,10 @@ export default function OrdersPage() {
               {singleWizardStep === 2 && renderSwStep2()}
               {singleWizardStep === 3 && renderSwStep3()}
               {singleWizardStep === 4 && renderSwStep4()}
+              {singleWizardStep === 5 && renderSwStep5()}
               <div style={{ display:"flex", justifyContent:"flex-end", gap:8, marginTop:24, paddingTop:16, borderTop:"1px solid #e0e0e0" }}>
                 {singleWizardStep > 1 && <Button onClick={() => setSingleWizardStep((s) => s - 1)}>{t("wizard_prev")}</Button>}
-                {singleWizardStep < 4
+                {singleWizardStep < swSteps.length
                   ? <Button variant="primary" onClick={() => {
                       if (singleWizardStep === 2 && swShowPickup && !swPickupPoint) {
                         setSingleError(t("wizard_error_pickup")); return;
@@ -1630,7 +1677,7 @@ export default function OrdersPage() {
                       setSingleError(null);
                       const next = singleWizardStep + 1;
                       setSingleWizardStep(next);
-                      if (next === 4) estimateShipping();
+                      if (next === swSteps.length) estimateShipping();
                     }}>{t("wizard_next")}</Button>
                   : <Button variant="primary" tone="success" loading={singleGenerating} onClick={submitSingleWizard}>
                       {singleGenerating ? t("generating") : t("wizard_generate_title")}
@@ -1641,6 +1688,32 @@ export default function OrdersPage() {
           </Modal>
         );
       })()}
+
+      {bulkInvOpen && (
+        <Modal open onClose={() => { setBulkInvOpen(false); if (bulkInvResult?.issued) navigate(window.location.pathname + window.location.search); }}
+          title={t("inv_bulk_title", { n: selectedOrders.length })}
+          primaryAction={bulkInvResult?.results ? undefined : { content: t("inv_bulk_run"), loading: bulkInvBusy, onAction: handleBulkInvoices }}
+          secondaryActions={[{ content: bulkInvResult?.results ? "OK" : t("inv_cancel_btn"), onAction: () => { setBulkInvOpen(false); if (bulkInvResult?.issued) navigate(window.location.pathname + window.location.search); } }]}>
+          <Modal.Section>
+            {bulkInvResult?.results ? (
+              <BlockStack gap="200">
+                <Text fontWeight="semibold">{t("inv_bulk_done", { issued: bulkInvResult.issued, skipped: bulkInvResult.skipped, failed: bulkInvResult.failed })}</Text>
+                {bulkInvResult.results.map((r) => (
+                  <Text key={r.id} tone={r.error ? "critical" : r.skipped ? "subdued" : "success"} variant="bodySm">
+                    {r.name}: {r.ok ? r.number : r.message || r.error}
+                  </Text>
+                ))}
+              </BlockStack>
+            ) : (
+              <BlockStack gap="300">
+                {bulkInvResult?.error && <Banner tone="critical"><Text>{bulkInvResult.error}</Text></Banner>}
+                <Text tone="subdued">{t("inv_bulk_note")}</Text>
+                <InvoiceStep standalone setup={invoiceSetupInfo} order={null} value={bulkInvOpts} onChange={(v) => setBulkInvOpts({ ...v, issue: true })} email />
+              </BlockStack>
+            )}
+          </Modal.Section>
+        </Modal>
+      )}
 
       {toastMsg && (
         <Toast content={toastMsg} onDismiss={() => setToastMsg(null)} />

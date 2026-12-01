@@ -64,7 +64,7 @@ export async function oblioCreateInvoice({ email, secret, cif, series, tva, curr
   const products = order.lineItems.map((i) => line(i.name, i.sku, i.quantity, i.unitPrice));
   if (order.shippingTotal > 0) products.push(line("Transport", "", 1, order.shippingTotal, "Serviciu"));
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = order.issueDate || new Date().toISOString().slice(0, 10);
   const data = await request("/docs/invoice", {
     method: "POST", email, secret,
     body: {
@@ -90,8 +90,9 @@ export async function oblioCreateInvoice({ email, secret, cif, series, tva, curr
       precision: 2,
       useStock: 0,
       products,
-      mentions: `Comanda Shopify ${order.shopifyOrderName || ""}`.trim(),
+      mentions: order.mentions || `Comanda Shopify ${order.shopifyOrderName || ""}`.trim(),
       orderNumber: order.shopifyOrderName || "",
+      ...(order.sendEmail && order.customerEmail ? { sendEmail: 1 } : {}),
       idempotencyKey: order.idempotencyKey || undefined,
     },
   });

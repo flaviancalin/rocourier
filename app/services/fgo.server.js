@@ -119,8 +119,8 @@ export function buildFgoInvoiceV2({ series, tva, currency, order, countyCode: ju
     serie: series,
     valuta: currency || "RON",
     tip_factura: "F",
-    data_emitere: today(),
-    text: `Comanda Shopify ${order.shopifyOrderName || ""}`.trim(),
+    data_emitere: order.issueDate || today(),
+    text: order.mentions || `Comanda Shopify ${order.shopifyOrderName || ""}`.trim(),
     ...(order.idempotencyKey ? { id_extern: String(order.idempotencyKey).slice(-36), verificare_duplicat: true } : {}),
     client,
     articole,
@@ -179,9 +179,9 @@ export function buildFgoInvoice({ cui, privateKey, series, tva, currency, order 
   return {
     CodUnic: String(cui),
     Hash: fgoHash(cui, privateKey, clientName),
-    Serie: series, Valuta: currency || "RON", TipFactura: "Factura", DataEmitere: today(),
+    Serie: series, Valuta: currency || "RON", TipFactura: "Factura", DataEmitere: order.issueDate || today(),
     ...(order.idempotencyKey ? { IdExtern: String(order.idempotencyKey).slice(-36), VerificareDuplicat: true } : {}),
-    Text: `Comanda Shopify ${order.shopifyOrderName || ""}`.trim(),
+    Text: order.mentions || `Comanda Shopify ${order.shopifyOrderName || ""}`.trim(),
     Client: {
       Denumire: clientName, Tip: isCompany ? "PJ" : "PF", Tara: country || "RO",
       ...(country === "RO" ? { Judet: normalizeRoCounty(order.shippingCounty) || "Bucuresti" } : {}),

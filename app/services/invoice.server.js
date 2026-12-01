@@ -14,6 +14,7 @@ import {
 import { prisma } from "../db.server.js";
 import { logActivity } from "./activity.server.js";
 import { enrichCompany } from "./anaf.server.js";
+import { sendMail } from "./mail.server.js";
 
 // Provider → functions. Each takes the provider creds plus { series, number } / { order }.
 const PROVIDERS = {
@@ -69,6 +70,7 @@ export function normalizeWebhookOrder(payload) {
   }, 0);
   return {
     shopifyOrderName: payload.name || "",
+    orderDate: payload.created_at ? String(payload.created_at).slice(0, 10) : null,
     customerName: [shipping.first_name, shipping.last_name].filter(Boolean).join(" ") || payload.customer?.first_name || "Client",
     customerEmail: payload.email || payload.customer?.email || "",
     customerPhone: shipping.phone || payload.phone || "",
@@ -101,7 +103,7 @@ function companyFrom(address = {}, attributes = []) {
 // Same shape from the GraphQL Admin API (used when no webhook payload is at hand, e.g. on delivery)
 export async function fetchOrderForInvoice(admin, shopifyOrderId) {
   const res = await admin.graphql(`query ($id: ID!) { order(id: $id) {
-      name email phone
+      name email phone createdAt
       shippingAddress { firstName lastName address1 city province country phone zip company }
       billingAddress { company }
       customAttributes { key value }
@@ -114,6 +116,7 @@ export async function fetchOrderForInvoice(admin, shopifyOrderId) {
   const a = o.shippingAddress || {};
   return {
     shopifyOrderName: o.name,
+    orderDate: o.createdAt ? String(o.createdAt).slice(0, 10) : null,
     customerName: [a.firstName, a.lastName].filter(Boolean).join(" ") || "Client",
     customerEmail: o.email || "",
     customerPhone: a.phone || o.phone || "",
@@ -131,15 +134,56 @@ export async function fetchOrderForInvoice(admin, shopifyOrderId) {
   };
 }
 
+// Options the merchant can set by hand (AWB wizard "Facturare" step, order page):
+//   includeShipping (default true), issueDate "YYYY-MM-DD" (default today), mentions (text on the
+//   invoice), sendEmail (email it to the customer), actor (who issued it, for the activity log),
+//   reissue (allow a new invoice after a storno — manual actions only)
+export function applyInvoiceOptions(orderData, opts = {}) {
+  const out = { ...orderData };
+  if (opts.includeShipping === false) out.shippingTotal = 0;
+  if (opts.issueDate && /^\d{4}-\d{2}-\d{2}$/.test(opts.issueDate)) out.issueDate = opts.issueDate;
+  const mentions = String(opts.mentions ?? "").trim();
+  if (mentions) out.mentions = mentions.slice(0, 1000);
+  if (opts.sendEmail) out.sendEmail = true;
+  return out;
+}
+
+// Providers that email the invoice themselves; for the others Picklo sends the link
+const PROVIDER_EMAILS = new Set(["smartbill", "oblio"]);
+
+async function emailInvoiceLink(shop, settings, orderData, doc) {
+  if (!orderData.customerEmail) return { sent: false, reason: "missing_recipient" };
+  if (!doc.url) return { sent: false, reason: "no_link" };
+  const shopName = settings?.senderName || shop.replace(".myshopify.com", "");
+  const num = `${doc.series}${doc.number}`;
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return sendMail({
+    to: orderData.customerEmail,
+    subject: `Factura ${num} pentru comanda ${orderData.shopifyOrderName || ""}`.trim(),
+    html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#222;max-width:560px">
+<p>Bună,</p><p>Factura <b>${esc(num)}</b> pentru comanda ${esc(orderData.shopifyOrderName)} e gata.</p>
+<p><a href="${esc(doc.url)}" style="display:inline-block;background:#111;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Descarcă factura</a></p>
+<p>Mulțumim!<br>${esc(shopName)}</p></div>`,
+    text: `Factura ${num} pentru comanda ${orderData.shopifyOrderName || ""}: ${doc.url}\n\nMulțumim!\n${shopName}`,
+    fromName: shopName,
+    replyTo: settings?.senderEmail || undefined,
+  });
+}
+
 // Issues the invoice once per order. `orderData` is a normalized order.
-export async function issueInvoice(shop, dbOrder, orderData) {
-  if (dbOrder.invoiceNumber && dbOrder.invoiceStatus !== "cancelled") return { skipped: "already_invoiced" };
+export async function issueInvoice(shop, dbOrder, orderData, opts = {}) {
+  // Automations never invoice again after a storno (a refund reversed it on purpose); the merchant can, by hand
+  const reopen = opts.reissue ? ["cancelled", "reversed"] : ["cancelled"];
+  if (dbOrder.invoiceNumber && !reopen.includes(dbOrder.invoiceStatus)) return { skipped: "already_invoiced" };
   const settings = await prisma.shopSettings.findUnique({ where: { shop } });
   const cfg = invoiceProviderConfig(settings);
   if (!cfg) return { skipped: "invoicing_off" };
 
+  const data = applyInvoiceOptions(orderData, opts);
+  // A new invoice after a storno / cancellation needs its own idempotency key
+  const attempt = dbOrder.invoiceNumber ? `-${Date.now()}` : "";
   const args = { ...cfg.creds, series: cfg.series, tva: cfg.tva, currency: cfg.currency,
-    order: { ...orderData, idempotencyKey: `picklo-${shop}-${dbOrder.shopifyOrderId}` } };
+    order: { ...data, idempotencyKey: `picklo-${shop}-${dbOrder.shopifyOrderId}${attempt}` } };
   // B2B: official company name, VAT status and registry number from ANAF
   const order = await enrichCompany({ ...args.order,
     customerCompany: orderData.customerCompany || dbOrder.customerCompany,
@@ -152,12 +196,19 @@ export async function issueInvoice(shop, dbOrder, orderData) {
     data: { invoiceProvider: cfg.provider, invoiceSeries: doc.series, invoiceNumber: doc.number, invoiceUrl: doc.url,
       invoiceStatus: "issued", invoiceReverseNumber: null, invoiceIssuedAt: new Date() },
   });
-  await logActivity({ shop, order: dbOrder, action: "invoice_issued", message: `Factura ${doc.series}${doc.number} emisă (${cfg.provider})`, actor: "automation" });
+  await logActivity({ shop, order: dbOrder, action: "invoice_issued", message: `Factura ${doc.series}${doc.number} emisă (${cfg.provider})`, actor: opts.actor || "automation" });
   // FGO can print the AWB on the invoice
   if (cfg.provider === "fgo" && dbOrder.awbNumber) {
     await fgoAttachAwb({ ...cfg.creds, series: doc.series, number: doc.number, awbNumber: dbOrder.awbNumber }).catch(() => {});
   }
-  return doc;
+  let emailed = null;
+  if (data.sendEmail) {
+    emailed = PROVIDER_EMAILS.has(cfg.provider) ? { sent: !!data.customerEmail, by: cfg.provider } : await emailInvoiceLink(shop, settings, data, doc);
+    if (!emailed.sent) {
+      await logActivity({ shop, order: dbOrder, action: "invoice_email", message: `Factura nu s-a trimis pe email: ${emailed.reason || "clientul nu are email"}`, actor: opts.actor || "automation" }).catch(() => {});
+    }
+  }
+  return { ...doc, provider: cfg.provider, emailed };
 }
 
 // Backwards-compatible entry point used by the order webhooks
@@ -168,7 +219,7 @@ export async function generateInvoiceForOrder(shop, shopifyOrderPayload) {
 }
 
 // mode: "cancel" (void the document) | "reverse" (storno / credit note)
-export async function undoInvoice(shop, dbOrder, mode) {
+export async function undoInvoice(shop, dbOrder, mode, actor = "automation") {
   if (!dbOrder.invoiceNumber || !["issued", "collected"].includes(dbOrder.invoiceStatus)) return { skipped: "no_active_invoice" };
   const settings = await prisma.shopSettings.findUnique({ where: { shop } });
   const cfg = invoiceProviderConfig(settings);
@@ -178,12 +229,12 @@ export async function undoInvoice(shop, dbOrder, mode) {
   if (mode === "reverse") {
     const storno = await PROVIDERS[cfg.provider].reverse(args);
     await prisma.order.update({ where: { id: dbOrder.id }, data: { invoiceStatus: "reversed", invoiceReverseNumber: `${storno.series}${storno.number}` } });
-    await logActivity({ shop, order: dbOrder, action: "invoice_reversed", message: `Storno ${storno.series}${storno.number} pentru ${dbOrder.invoiceSeries}${dbOrder.invoiceNumber}`, actor: "automation" });
+    await logActivity({ shop, order: dbOrder, action: "invoice_reversed", message: `Storno ${storno.series}${storno.number} pentru ${dbOrder.invoiceSeries}${dbOrder.invoiceNumber}`, actor });
     return { reversed: storno };
   }
   await PROVIDERS[cfg.provider].cancel(args);
   await prisma.order.update({ where: { id: dbOrder.id }, data: { invoiceStatus: "cancelled" } });
-  await logActivity({ shop, order: dbOrder, action: "invoice_cancelled", message: `Factura ${dbOrder.invoiceSeries}${dbOrder.invoiceNumber} anulată`, actor: "automation" });
+  await logActivity({ shop, order: dbOrder, action: "invoice_cancelled", message: `Factura ${dbOrder.invoiceSeries}${dbOrder.invoiceNumber} anulată`, actor });
   return { cancelled: true };
 }
 
@@ -203,4 +254,22 @@ export async function collectInvoice(shop, dbOrder) {
   await prisma.order.update({ where: { id: dbOrder.id }, data: { invoiceStatus: "collected" } });
   await logActivity({ shop, order: dbOrder, action: "invoice_collected", message: `Încasare înregistrată pe ${dbOrder.invoiceSeries}${dbOrder.invoiceNumber}`, actor: "automation" });
   return { collected: true };
+}
+
+// Manual issue from the admin (AWB wizard, order page, bulk): reads the order from Shopify and
+// applies the merchant's options. dateMode: "today" | "order" (invoice dated on the order day).
+export async function issueInvoiceManually(admin, shop, dbOrder, { dateMode = "today", includeShipping = true, mentions = "", sendEmail = false, actor = "staff" } = {}) {
+  const orderData = await fetchOrderForInvoice(admin, dbOrder.shopifyOrderId);
+  const issueDate = dateMode === "order" ? orderData.orderDate || undefined : undefined;
+  return issueInvoice(shop, dbOrder, orderData, { includeShipping, issueDate, mentions, sendEmail, actor, reissue: true });
+}
+
+// Invoice section of a page: provider connected? which series? what the wizard defaults to
+export function invoiceSetup(settings) {
+  const cfg = invoiceProviderConfig(settings);
+  if (!cfg) return { enabled: false };
+  const names = { smartbill: "SmartBill", oblio: "Oblio", fgo: "FGO" };
+  return { enabled: true, provider: cfg.provider, providerName: names[cfg.provider], series: cfg.series || "",
+    // Already issued automatically on order creation / fulfillment / delivery?
+    auto: settings.autoSendInvoice ? "order" : settings.autoInvoiceOnFulfill ? "fulfill" : settings.autoInvoiceOnDelivered ? "delivered" : null };
 }
