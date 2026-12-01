@@ -111,8 +111,12 @@ export async function fetchOrderForInvoice(admin, shopifyOrderId) {
         discountedUnitPriceAfterAllDiscountsSet { shopMoney { amount } } } }
       shippingLines(first: 5) { nodes { discountedPriceSet { shopMoney { amount } } } }
     } }`, { variables: { id: `gid://shopify/Order/${shopifyOrderId}` } });
-  const o = (await res.json()).data?.order;
-  if (!o) throw new Error("Comanda nu a fost gasita in Shopify");
+  const body = await res.json();
+  const o = body.data?.order;
+  if (!o) {
+    const why = (body.errors || []).map((e) => e.message).filter(Boolean).join("; ");
+    throw new Error(why ? `Shopify: ${why}` : "Shopify nu a dat comanda aplicației: e ștearsă sau e mai veche de 60 de zile (pentru comenzile vechi Picklo are nevoie de permisiunea read_all_orders)");
+  }
   const a = o.shippingAddress || {};
   return {
     shopifyOrderName: o.name,
