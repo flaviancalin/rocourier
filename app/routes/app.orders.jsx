@@ -9,6 +9,7 @@ import { getOrders } from "../models/order.server.js";
 import { warningsForOrders } from "../services/order-checks.server.js";
 import { prisma } from "../db.server.js";
 import { invoiceSetup } from "../services/invoice.server.js";
+import { awbDefaults as awbDefaultsFor, defaultCodAmount } from "../utils/cod.js";
 import { InvoiceStep, defaultInvoiceOptions } from "../components/Invoice.jsx";
 import { useState, useEffect } from "react";
 import {
@@ -56,7 +57,7 @@ export async function loader({ request }) {
   const warnings = pending.length ? await warningsForOrders(shop, pending, settings) : {};
 
   // Invoicing: only what the UI needs (provider name, series) — never the credentials
-  return json({ ...result, filters: { status, courier, method, search }, settings: settings || {}, warnings, invoice: invoiceSetup(fullSettings) });
+  return json({ ...result, filters: { status, courier, method, search }, settings: settings || {}, warnings, invoice: invoiceSetup(fullSettings), awbDefaults: awbDefaultsFor(fullSettings) });
 }
 
 // ─── FAN observation keys (translated inside component) ───────────────────────
@@ -177,7 +178,7 @@ const STATUS_TONES = {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function OrdersPage() {
-  const { orders, total, totalPages, page, filters, settings, warnings = {}, invoice: invoiceSetupInfo = { enabled: false } } = useLoaderData();
+  const { orders, total, totalPages, page, filters, settings, warnings = {}, invoice: invoiceSetupInfo = { enabled: false }, awbDefaults = {} } = useLoaderData();
   const navigate = useNavigate();
   const { t } = useTranslation();
   const FAN_OBSERVATIONS = FAN_OBS_KEYS.map((k) => t(k));
@@ -505,7 +506,7 @@ export default function OrdersPage() {
     setSwPickupPoints([]); setSwPickupSearch("");
     setSwWeight(String(o.weight || 1)); setSwPkgCount(String(o.packageCount || 1));
     setSwHeight("0"); setSwWidth("0"); setSwLength("0");
-    setSwCod(String(o.codAmount || 0)); setSwDeclared("0"); setSwPayer("recipient");
+    setSwCod(String(defaultCodAmount(o, awbDefaults))); setSwDeclared("0"); setSwPayer(awbDefaults.defaultShipmentPayer || "recipient");
     setSwNotes(""); setSwNotify(false); setSwDispatched(false);
     setSwEstPrice(null); setSwEstLoading(false);
     setSwInvoice(defaultInvoiceOptions(invoiceSetupInfo, o));

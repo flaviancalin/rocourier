@@ -10,6 +10,7 @@ import { orderWarnings, courierFromRules } from "../services/order-checks.server
 import { listActivity } from "../services/activity.server.js";
 import { prisma } from "../db.server.js";
 import { invoiceSetup } from "../services/invoice.server.js";
+import { awbDefaults as awbDefaultsFor, defaultCodAmount } from "../utils/cod.js";
 import { InvoiceStep, InvoiceCard, defaultInvoiceOptions } from "../components/Invoice.jsx";
 import { useEffect, useState } from "react";
 import { useTranslation } from "../context/i18n.jsx";
@@ -55,7 +56,7 @@ export async function loader({ request, params }) {
     shipFrom = { locations, current, suggestedId: suggested?.id || "", split: assigned.length > 1 ? assigned.map((a) => a.name) : null };
   }
   // Invoicing: provider name and series only — the credentials stay on the server
-  return json({ order, settings, warnings, activity, returns, suggestedCourier, profit, shipFrom, invoice: invoiceSetup(fullSettings) });
+  return json({ order, settings, warnings, activity, returns, suggestedCourier, profit, shipFrom, invoice: invoiceSetup(fullSettings), awbDefaults: awbDefaultsFor(fullSettings) });
 }
 
 // ── Static service lists (fallback if live fetch fails) ───────────────────────
@@ -179,7 +180,7 @@ function RateCompare({ orderId, current, auto, onChoose }) {
 }
 
 export default function OrderDetail() {
-  const { order, settings, warnings = [], activity = [], returns = [], suggestedCourier, profit, shipFrom, invoice: invoiceSetupInfo = { enabled: false } } = useLoaderData();
+  const { order, settings, warnings = [], activity = [], returns = [], suggestedCourier, profit, shipFrom, invoice: invoiceSetupInfo = { enabled: false }, awbDefaults = {} } = useLoaderData();
   const navigate = useNavigate();
   const { t }    = useTranslation();
   const FAN_OBSERVATIONS = FAN_OBS_KEYS.map((k) => t(k));
@@ -243,9 +244,9 @@ export default function OrderDetail() {
   const [height,       setHeight]       = useState("0");
   const [width,        setWidth]        = useState("0");
   const [length,       setLength]       = useState("0");
-  const [codAmount,    setCodAmount]    = useState(String(order.codAmount || 0));
+  const [codAmount,    setCodAmount]    = useState(String(defaultCodAmount(order, awbDefaults)));
   const [declaredValue, setDeclaredValue] = useState("0");
-  const [shipmentPayer, setShipmentPayer] = useState("recipient");
+  const [shipmentPayer, setShipmentPayer] = useState(awbDefaults.defaultShipmentPayer || "recipient");
   const [shipFromId, setShipFromId] = useState(shipFrom?.suggestedId || "");
   const [insuredValue,  setInsuredValue]  = useState("0");
 

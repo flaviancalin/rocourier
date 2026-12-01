@@ -40,6 +40,7 @@ export async function upsertOrderFromWebhook(shop, shopifyOrder) {
   // Cash on delivery = what the customer still owes. Orders paid online must never get a
   // COD amount on the AWB, or the courier would collect the money a second time.
   const codAmount = codAmountFor(shopifyOrder);
+  const shippingCharged = shippingChargedFor(shopifyOrder);
   const company = shopifyOrder.billing_address?.company || shopifyOrder.shipping_address?.company || "";
   const vatAttr = Object.entries(attrs).find(([k]) => /^(cui|cif|vat|vat_number|cod fiscal|picklo_cui)$/i.test(k))?.[1] || "";
 
@@ -68,6 +69,7 @@ export async function upsertOrderFromWebhook(shop, shopifyOrder) {
     pickupPointName: rcPointName,
     pickupPointAddress: rcPointAddr,
     codAmount,
+    shippingCharged,
     orderTotal: parseFloat(shopifyOrder.total_price) || 0,
     customerCompany: company || null,
     customerVatCode: vatAttr ? String(vatAttr).replace(/\s/g, "").toUpperCase() : null,
@@ -87,6 +89,7 @@ export async function upsertOrderFromWebhook(shop, shopifyOrder) {
       pickupPointName: data.pickupPointName,
       pickupPointAddress: data.pickupPointAddress,
       codAmount: data.codAmount,
+      shippingCharged: data.shippingCharged,
       financialStatus: data.financialStatus,
       ...(data.confirmationNumber ? { confirmationNumber: data.confirmationNumber } : {}),
       customerCompany: data.customerCompany,
@@ -95,6 +98,17 @@ export async function upsertOrderFromWebhook(shop, shopifyOrder) {
     },
     create: { shop, shopifyOrderId: String(shopifyOrder.id), ...data },
   });
+}
+
+// Shipping the customer paid, after shipping discounts (free shipping → 0)
+export function shippingChargedFor(shopifyOrder) {
+  const lines = shopifyOrder.shipping_lines || [];
+  if (!lines.length) return 0;
+  const sum = lines.reduce((s, l) => {
+    const v = Number.parseFloat(l.discounted_price ?? l.price);
+    return s + (Number.isFinite(v) ? v : 0);
+  }, 0);
+  return Math.round(sum * 100) / 100;
 }
 
 const PAID_STATUSES = new Set(["paid", "partially_refunded", "refunded", "voided"]);

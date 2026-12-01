@@ -124,3 +124,37 @@ export async function cancelFulfillmentsForAwb(admin, shopifyOrderId, awbNumber)
   }
   return matches.length;
 }
+
+// Picklo status → Shopify fulfillment event (what the customer sees on the order status page)
+export function fulfillmentEventStatus(status, shippingMethod) {
+  switch (status) {
+    case "picked_up": return "CARRIER_PICKED_UP";
+    case "in_transit": return "IN_TRANSIT";
+    case "out_for_delivery": return shippingMethod === "pickup_point" ? "READY_FOR_PICKUP" : "OUT_FOR_DELIVERY";
+    case "delivered": return "DELIVERED";
+    case "failed": return "ATTEMPTED_DELIVERY";
+    case "returned": return "FAILURE";
+    default: return null;
+  }
+}
+
+// Adds a delivery event to the fulfillment that carries this AWB.
+// → { eventId } | { skipped: "no_fulfillment" | "unmapped_status" }
+export async function createFulfillmentEvent(admin, { shopifyOrderId, awbNumber, status, shippingMethod }) {
+  const eventStatus = fulfillmentEventStatus(status, shippingMethod);
+  if (!eventStatus) return { skipped: "unmapped_status" };
+  const body = await gql(admin, `query ($id: ID!) { order(id: $id) { fulfillments { id status trackingInfo { number } } } }`,
+    { id: orderGid(shopifyOrderId) });
+  if (body?.errors?.length) throw new Error(body.errors.map((e) => e.message).join("; "));
+  const fulfillment = (body?.data?.order?.fulfillments || []).find((f) =>
+    f.status === "SUCCESS" && (!awbNumber || f.trackingInfo.some((t) => t.number === awbNumber)));
+  if (!fulfillment) return { skipped: "no_fulfillment" };
+  const res = await gql(admin, `
+    mutation ($fulfillmentEvent: FulfillmentEventInput!) {
+      fulfillmentEventCreate(fulfillmentEvent: $fulfillmentEvent) { fulfillmentEvent { id status } userErrors { field message } }
+    }`, { fulfillmentEvent: { fulfillmentId: fulfillment.id, status: eventStatus, happenedAt: new Date().toISOString() } });
+  if (res?.errors?.length) throw new Error(res.errors.map((e) => e.message).join("; "));
+  const errors = res?.data?.fulfillmentEventCreate?.userErrors || [];
+  if (errors.length) throw new Error(errors.map((e) => e.message).join("; "));
+  return { eventId: res.data.fulfillmentEventCreate.fulfillmentEvent?.id, status: eventStatus };
+}

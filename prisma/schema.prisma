@@ -238,6 +238,20 @@ model ShopSettings {
   onReturnedInvoice      String  @default("none") // none | cancel | reverse
   statusTags             Boolean @default(false)  // picklo-* tags on Shopify orders
   copyCustomerPhone      Boolean @default(false)  // fill missing shipping phone from customer/billing
+  // Shopify follows the courier: delivery events on the fulfillment, fulfilled when picked up
+  syncFulfillmentStatus  Boolean @default(false)  // in transit / out for delivery / delivered on the Shopify fulfillment
+  fulfillOnPickup        Boolean @default(false)  // mark fulfilled when the courier picks the parcel up (not at AWB)
+  fulfillOnPickupNotify  Boolean @default(false)  // …and send Shopify's shipping email then
+  // Emails to the merchant
+  alertEmail             String?                  // empty = sender email
+  alertOnRefused         Boolean @default(false)  // parcel refused / returned
+  alertOnFailedDelivery  Boolean @default(false)  // courier could not deliver (customer not found…)
+  alertOnAutomationError Boolean @default(false)  // an automatic action failed
+  onReturnedRestock      Boolean @default(true)   // returned → cancel order and put the items back in stock
+  // AWB defaults
+  codIncludeShipping     Boolean @default(true)   // cash on delivery includes the shipping the customer paid
+  codRound               Boolean @default(false)  // round COD to whole units
+  defaultShipmentPayer   String  @default("recipient") // recipient | sender
   checkoutLockerCount Int      @default(5) // nearest lockers offered as rates in CCS mode
 
   createdAt DateTime @default(now())
@@ -346,6 +360,7 @@ model Order {
 
   // Financials
   codAmount     Float   @default(0)
+  shippingCharged Float?  // shipping the customer paid (after discounts)
   orderTotal    Float   @default(0)
   weight        Float   @default(1)
   packageCount  Int     @default(1)

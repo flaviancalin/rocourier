@@ -10,16 +10,16 @@ async function gql(admin, query, variables) {
   return body.data;
 }
 
-// Cancels the order with restock. Refunds only go to the original payment method
+// Cancels the order, putting the items back in stock unless restock is false. Refunds only go to the original payment method
 // (App Store rule 1.1.15); an unpaid cash-on-delivery order simply has nothing to refund.
-export async function cancelShopifyOrder(admin, shopifyOrderId, { staffNote, notifyCustomer = false } = {}) {
+export async function cancelShopifyOrder(admin, shopifyOrderId, { staffNote, notifyCustomer = false, restock = true } = {}) {
   const data = await gql(admin, `
     mutation orderCancel($orderId: ID!, $reason: OrderCancelReason!, $restock: Boolean!, $refundMethod: OrderCancelRefundMethodInput, $notifyCustomer: Boolean, $staffNote: String) {
       orderCancel(orderId: $orderId, reason: $reason, restock: $restock, refundMethod: $refundMethod, notifyCustomer: $notifyCustomer, staffNote: $staffNote) {
         job { id } orderCancelUserErrors { message }
       }
     }`, {
-    orderId: gid(shopifyOrderId), reason: "DECLINED", restock: true,
+    orderId: gid(shopifyOrderId), reason: "DECLINED", restock: !!restock,
     refundMethod: { originalPaymentMethodsRefund: true }, notifyCustomer, staffNote: staffNote || null,
   });
   const errors = data.orderCancel.orderCancelUserErrors;

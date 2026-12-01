@@ -23,6 +23,7 @@ import {
   FormLayout, Box, Frame, Toast,
 } from "@shopify/polaris";
 import { useTranslation } from "../context/i18n.jsx";
+import { mailConfigured } from "../services/mail.server.js";
 import { LanguageSwitcher } from "../components/LanguageSwitcher.jsx";
 
 // ─── Loader ───────────────────────────────────────────────────────────────────
@@ -56,7 +57,7 @@ export async function loader({ request }) {
     packetaApiKey, packetaApiPassword, smartbillToken, oblioSecret, xconnectorApiKey, fanToken, samedayToken, ...safe
   } = settings || {};
   return json({ settings: { ...safe, hasDpdPassword: !!dpdPassword, hasFgoKey: !!fgoPrivateKey,
-    ...(() => { const c = packetaCredentials({ packetaApiKey, packetaApiPassword }); return { hasPacketaKey: !!c.apiKey, hasPacketaPassword: !!c.apiPassword }; })() }, shop: session.shop, currency, dpd });
+    ...(() => { const c = packetaCredentials({ packetaApiKey, packetaApiPassword }); return { hasPacketaKey: !!c.apiKey, hasPacketaPassword: !!c.apiPassword }; })() }, shop: session.shop, currency, dpd, mailReady: mailConfigured() });
 }
 
 // ─── Action ───────────────────────────────────────────────────────────────────
@@ -267,6 +268,17 @@ export async function action({ request }) {
       autoAwbFilter: get("autoAwbFilter") || "all",
       onCancelInvoice: get("onCancelInvoice") || "none",
       onReturnedInvoice: get("onReturnedInvoice") || "none",
+      onReturnedRestock: get("onReturnedRestock") !== "false",
+      syncFulfillmentStatus: get("syncFulfillmentStatus") === "true",
+      fulfillOnPickup: get("fulfillOnPickup") === "true",
+      fulfillOnPickupNotify: get("fulfillOnPickupNotify") === "true",
+      alertEmail: (get("alertEmail") || "").trim() || null,
+      alertOnRefused: get("alertOnRefused") === "true",
+      alertOnFailedDelivery: get("alertOnFailedDelivery") === "true",
+      alertOnAutomationError: get("alertOnAutomationError") === "true",
+      codIncludeShipping: get("codIncludeShipping") !== "false",
+      codRound: get("codRound") === "true",
+      defaultShipmentPayer: get("defaultShipmentPayer") === "sender" ? "sender" : "recipient",
       showPickupMap:   get("showPickupMap") === "true",
       widgetLanguage:  get("widgetLanguage") || "auto",
       fanHomeDeliveryFee:      parseFloat(get("fanHomeDeliveryFee"))      || 0,
@@ -360,7 +372,7 @@ export async function action({ request }) {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function Settings() {
-  const { settings, shop, currency, dpd } = useLoaderData();
+  const { settings, shop, currency, dpd, mailReady } = useLoaderData();
   const actionData = useActionData();
   const nav = useNavigation();
   const submit = useSubmit();
@@ -478,6 +490,17 @@ export default function Settings() {
   const [copyCustomerPhone, setCopyCustomerPhone] = useState(!!settings.copyCustomerPhone);
   const [autoAwbFilter, setAutoAwbFilter] = useState(settings.autoAwbFilter || "all");
   const [onCancelInvoice, setOnCancelInvoice] = useState(settings.onCancelInvoice || "none");
+  const [onReturnedRestock, setOnReturnedRestock] = useState(settings.onReturnedRestock !== false);
+  const [syncFulfillmentStatus, setSyncFulfillmentStatus] = useState(!!settings.syncFulfillmentStatus);
+  const [fulfillOnPickup, setFulfillOnPickup] = useState(!!settings.fulfillOnPickup);
+  const [fulfillOnPickupNotify, setFulfillOnPickupNotify] = useState(!!settings.fulfillOnPickupNotify);
+  const [alertEmail, setAlertEmail] = useState(settings.alertEmail || "");
+  const [alertOnRefused, setAlertOnRefused] = useState(!!settings.alertOnRefused);
+  const [alertOnFailedDelivery, setAlertOnFailedDelivery] = useState(!!settings.alertOnFailedDelivery);
+  const [alertOnAutomationError, setAlertOnAutomationError] = useState(!!settings.alertOnAutomationError);
+  const [codIncludeShipping, setCodIncludeShipping] = useState(settings.codIncludeShipping !== false);
+  const [codRound, setCodRound] = useState(!!settings.codRound);
+  const [defaultShipmentPayer, setDefaultShipmentPayer] = useState(settings.defaultShipmentPayer || "recipient");
   const [onReturnedInvoice, setOnReturnedInvoice] = useState(settings.onReturnedInvoice || "none");
   const [widgetLanguage,  setWidgetLanguage]  = useState(settings.widgetLanguage  || "auto");
 
@@ -600,6 +623,17 @@ export default function Settings() {
       autoAwbFilter,
       onCancelInvoice,
       onReturnedInvoice,
+      onReturnedRestock: String(onReturnedRestock),
+      syncFulfillmentStatus: String(syncFulfillmentStatus),
+      fulfillOnPickup: String(fulfillOnPickup),
+      fulfillOnPickupNotify: String(fulfillOnPickupNotify),
+      alertEmail,
+      alertOnRefused: String(alertOnRefused),
+      alertOnFailedDelivery: String(alertOnFailedDelivery),
+      alertOnAutomationError: String(alertOnAutomationError),
+      codIncludeShipping: String(codIncludeShipping),
+      codRound: String(codRound),
+      defaultShipmentPayer,
       widgetLanguage,
       fanHomeDeliveryFee, fanPickupFee, samedayHomeDeliveryFee, samedayPickupFee,
       cargusHomeDeliveryFee, cargusPickupFee, glsHomeDeliveryFee, glsPickupFee,
@@ -628,6 +662,8 @@ export default function Settings() {
       xconnectorEnabled, xconnectorApiKey, defaultCourier, defaultWeight,
       showPickupMap, autoGenerateAwb, widgetLanguage,
       autoAwbMarkShipped, autoAwbNotifyCustomer, autoInvoiceOnDelivered, onCancelDeleteAwb, onRefundReverseInvoice, onDeliveredMarkPaid, onReturnedCancelOrder, statusTags, copyCustomerPhone, autoAwbFilter, onCancelInvoice, onReturnedInvoice,
+      onReturnedRestock, syncFulfillmentStatus, fulfillOnPickup, fulfillOnPickupNotify, alertEmail, alertOnRefused, alertOnFailedDelivery, alertOnAutomationError,
+      codIncludeShipping, codRound, defaultShipmentPayer,
       fanHomeDeliveryFee, fanPickupFee, samedayHomeDeliveryFee, samedayPickupFee,
       cargusHomeDeliveryFee, cargusPickupFee, glsHomeDeliveryFee, glsPickupFee,
       packetaHomeDeliveryFee, packetaPickupFee, lockerCount, checkoutStyle,
@@ -1227,8 +1263,39 @@ export default function Settings() {
                         <Text variant="headingMd" fontWeight="semibold">{t("auto_delivery_title")}</Text>
                         <Checkbox label={t("auto_delivered_paid")} helpText={t("auto_delivered_paid_help")} checked={onDeliveredMarkPaid} onChange={setOnDeliveredMarkPaid} />
                         <Checkbox label={t("auto_returned_cancel")} helpText={t("auto_returned_cancel_help")} checked={onReturnedCancelOrder} onChange={setOnReturnedCancelOrder} />
+                        {onReturnedCancelOrder && (
+                          <Box paddingInlineStart="600">
+                            <Checkbox label={t("auto_returned_restock")} helpText={t("auto_returned_restock_help")} checked={onReturnedRestock} onChange={setOnReturnedRestock} />
+                          </Box>
+                        )}
                         <Select label={t("auto_returned_invoice")} value={onReturnedInvoice} onChange={setOnReturnedInvoice} options={invoiceActionOptions} />
                         <Checkbox label={t("auto_status_tags")} helpText={t("auto_status_tags_help")} checked={statusTags} onChange={setStatusTags} />
+                      </BlockStack>
+                    </Card>
+
+                    <Card>
+                      <BlockStack gap="300">
+                        <Text variant="headingMd" fontWeight="semibold">{t("auto_shopify_title")}</Text>
+                        <Checkbox label={t("auto_sync_fulfillment")} helpText={t("auto_sync_fulfillment_help")} checked={syncFulfillmentStatus} onChange={setSyncFulfillmentStatus} />
+                        <Checkbox label={t("auto_fulfill_pickup")} helpText={t("auto_fulfill_pickup_help")} checked={fulfillOnPickup} onChange={setFulfillOnPickup} />
+                        {fulfillOnPickup && (
+                          <Box paddingInlineStart="600">
+                            <Checkbox label={t("auto_fulfill_pickup_notify")} checked={fulfillOnPickupNotify} onChange={setFulfillOnPickupNotify} />
+                          </Box>
+                        )}
+                      </BlockStack>
+                    </Card>
+
+                    <Card>
+                      <BlockStack gap="300">
+                        <Text variant="headingMd" fontWeight="semibold">{t("auto_alerts_title")}</Text>
+                        <Text tone="subdued">{t("auto_alerts_help")}</Text>
+                        {!mailReady && (alertOnRefused || alertOnFailedDelivery || alertOnAutomationError) && <Banner tone="warning"><Text>{t("auto_alerts_mail_off")}</Text></Banner>}
+                        <TextField label={t("auto_alert_email")} type="email" value={alertEmail} onChange={setAlertEmail} autoComplete="email"
+                          placeholder={senderEmail || ""} helpText={t("auto_alert_email_help")} />
+                        <Checkbox label={t("auto_alert_refused")} checked={alertOnRefused} onChange={setAlertOnRefused} />
+                        <Checkbox label={t("auto_alert_failed")} helpText={t("auto_alert_failed_help")} checked={alertOnFailedDelivery} onChange={setAlertOnFailedDelivery} />
+                        <Checkbox label={t("auto_alert_automation")} checked={alertOnAutomationError} onChange={setAlertOnAutomationError} />
                       </BlockStack>
                     </Card>
 
@@ -1260,6 +1327,18 @@ export default function Settings() {
                           </BlockStack>
                         )}
                         <Checkbox label={t("auto_copy_phone")} helpText={t("auto_copy_phone_help")} checked={copyCustomerPhone} onChange={setCopyCustomerPhone} />
+                      </BlockStack>
+                    </Card>
+
+                    <Card>
+                      <BlockStack gap="300">
+                        <Text variant="headingMd" fontWeight="semibold">{t("awb_defaults_title")}</Text>
+                        <Checkbox label={t("awb_cod_shipping")} helpText={t("awb_cod_shipping_help")} checked={codIncludeShipping} onChange={setCodIncludeShipping} />
+                        <Checkbox label={t("awb_cod_round")} helpText={t("awb_cod_round_help")} checked={codRound} onChange={setCodRound} />
+                        <Select label={t("awb_default_payer")} value={defaultShipmentPayer} onChange={setDefaultShipmentPayer} options={[
+                          { label: t("awb_payer_recipient"), value: "recipient" },
+                          { label: t("awb_payer_sender"), value: "sender" },
+                        ]} />
                       </BlockStack>
                     </Card>
                   </BlockStack>

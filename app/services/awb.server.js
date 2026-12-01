@@ -1,6 +1,7 @@
 // app/services/awb.server.js
 // Deletes an AWB at the courier, cancels the Shopify fulfillment that carries it
 // and clears it from the order. Used by the "Delete AWB" button and by automations.
+import { defaultCodAmount, defaultPayer } from "../utils/cod.js";
 import { resolveShipLocation, senderSettingsFor } from "./ship-locations.server.js";
 import { prisma } from "../db.server.js";
 import { fanDeleteAwb, fanCreateAwb } from "./fan-courier.server.js";
@@ -142,7 +143,7 @@ export async function generateAwbForOrder(admin, shop, orderId, options = {}) {
     // Content overrides from wizard Step 3
     weight:       weightOverride       || order.weight || settings.defaultWeight || 1,
     packageCount: packageCountOverride || order.packageCount || 1,
-    codAmount:    codAmountOverride !== undefined ? parseFloat(codAmountOverride) : order.codAmount,
+    codAmount:    codAmountOverride !== undefined ? parseFloat(codAmountOverride) : defaultCodAmount(order, baseSettings),
     shopifyOrderName: order.shopifyOrderName,
   };
 
@@ -193,7 +194,7 @@ export async function generateAwbForOrder(admin, shop, orderId, options = {}) {
         serviceOverride: serviceOverride || null,
         observations: observationsOverride || null,
         openPackage: !!openPackage,
-        shipmentPayer: shipmentPayer || "recipient",
+        shipmentPayer: shipmentPayer || defaultPayer(baseSettings),
         declaredValue: declaredValue ? parseFloat(declaredValue) : 0,
         saturdayDelivery: !!saturdayDelivery,
       });
@@ -274,7 +275,7 @@ export async function generateAwbForOrder(admin, shop, orderId, options = {}) {
         saturdayDelivery: !!saturdayDelivery,
         morningDelivery: !!morningDelivery,
         // ShipmentPayer: 1=sender, 2=recipient
-        shipmentPayer: shipmentPayer === "sender" ? 1 : 2,
+        shipmentPayer: (shipmentPayer || defaultPayer(baseSettings)) === "sender" ? 1 : 2,
         // Reimbursement: cash vs collecting account
         bankRepayment: cargusReimbursement === "account" ? (orderData.codAmount || 0) : 0,
         cashRepayment: cargusReimbursement === "account" ? 0 : (orderData.codAmount || 0),
@@ -324,7 +325,7 @@ export async function generateAwbForOrder(admin, shop, orderId, options = {}) {
         observations: observationsOverride || null,
         openPackage: !!openPackage,
         declaredValue: declaredValue ? parseFloat(declaredValue) : 0,
-        shipmentPayer: shipmentPayer || "recipient",
+        shipmentPayer: shipmentPayer || defaultPayer(baseSettings),
         saturdayDelivery: !!saturdayDelivery,
       });
 
