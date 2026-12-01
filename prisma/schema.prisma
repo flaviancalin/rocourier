@@ -184,6 +184,8 @@ model ShopSettings {
   validateAddresses      Boolean @default(true)    // flag bad zip/city/phone before the AWB
   refusalWarnThreshold   Int     @default(1)       // warn when the customer refused this many parcels
   blockCodAfterRefusals  Int     @default(0)       // hide cash on delivery at checkout after N refusals (0 = off)
+  autoFillZip            Boolean @default(false)   // new order without a (valid) postal code → fill it from the address
+  writeZipToShopify      Boolean @default(false)   // also save the filled / corrected code on the Shopify order
 
   // ── Support ──────────────────────────────────────────────────────────────
   supportAccess          Boolean @default(true)    // Picklo team may view and change this store's Picklo setup
@@ -360,6 +362,7 @@ model Order {
 
   // Financials
   codAmount     Float   @default(0)
+  addressFix      Json?   // { zip?, county?, city?, from: {...} } corrections Shopify doesn't have yet
   shippingCharged Float?  // shipping the customer paid (after discounts)
   orderTotal    Float   @default(0)
   weight        Float   @default(1)

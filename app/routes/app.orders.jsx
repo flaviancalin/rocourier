@@ -18,6 +18,7 @@ import {
   Pagination, Modal, Banner, Checkbox, EmptyState,
   Toast, Frame, RadioButton, FormLayout, Spinner, Box, Divider,
 } from "@shopify/polaris";
+import { AddressFixHint } from "../components/AddressFix.jsx";
 import { useTranslation } from "../context/i18n.jsx";
 
 export async function loader({ request }) {
@@ -1547,6 +1548,10 @@ export default function OrdersPage() {
                   )}
                   <Divider />
                 </BlockStack>
+              )}
+              {activeOrder && (
+                <AddressFixHint warnings={warnings[activeOrder.id]} current={{ zip: swZip, county: swCounty, city: swCity }}
+                  onApply={(f) => { if (f.zip) setSwZip(f.zip); if (f.county) setSwCounty(f.county); if (f.city) setSwCity(f.city); }} />
               )}
               <FormLayout>
                 <FormLayout.Group>

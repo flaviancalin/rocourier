@@ -12,6 +12,7 @@ import { prisma } from "../db.server.js";
 import { invoiceSetup } from "../services/invoice.server.js";
 import { awbDefaults as awbDefaultsFor, defaultCodAmount } from "../utils/cod.js";
 import { InvoiceStep, InvoiceCard, defaultInvoiceOptions } from "../components/Invoice.jsx";
+import { AddressFixButton, AddressFixHint } from "../components/AddressFix.jsx";
 import { useEffect, useState } from "react";
 import { useTranslation } from "../context/i18n.jsx";
 import {
@@ -724,6 +725,8 @@ export default function OrderDetail() {
             <TextField label={t("address_label")}         value={recipientAddress}        onChange={setRecipientAddress}        autoComplete="off" />
             <TextField label={t("wizard_address_details")} value={recipientAddressDetails} onChange={setRecipientAddressDetails} autoComplete="off" />
           </FormLayout.Group>
+          <AddressFixHint warnings={warnings} current={{ zip: recipientZip, county: recipientCounty, city: recipientCity }}
+            onApply={(f) => { if (f.zip) setRecipientZip(f.zip); if (f.county) setRecipientCounty(f.county); if (f.city) setRecipientCity(f.city); }} />
           <FormLayout.Group>
             <TextField label={t("city_label")}   value={recipientCity}   onChange={setRecipientCity}   autoComplete="off" />
             <TextField label={t("wizard_county")} value={recipientCounty} onChange={setRecipientCounty} autoComplete="off" />
@@ -924,6 +927,10 @@ export default function OrderDetail() {
                 <Banner tone={warnings.some((w) => w.code === "refusals") ? "critical" : "warning"} title="Verifică înainte de AWB">
                   <BlockStack gap="100">
                     {warnings.map((w) => <Text key={w.code}>• {w.message}</Text>)}
+                    <InlineStack>
+                      <AddressFixButton order={order} warnings={warnings} onToast={setToast}
+                        onDone={() => navigate(`/app/order-detail/${order.id}`, { replace: true })} />
+                    </InlineStack>
                   </BlockStack>
                 </Banner>
               )}

@@ -230,6 +230,8 @@ export async function action({ request }) {
       dispatchCutoffHour:    Math.min(23, Math.max(0, parseInt(get("dispatchCutoffHour"), 10) || 14)),
       processingDays:        Math.min(10, Math.max(0, parseInt(get("processingDays"), 10) || 0)),
       validateAddresses:     get("validateAddresses") === "true",
+      autoFillZip:           get("autoFillZip") === "true",
+      writeZipToShopify:     get("writeZipToShopify") === "true",
       refusalWarnThreshold:  Math.max(0, parseInt(get("refusalWarnThreshold"), 10) || 0),
       blockCodAfterRefusals: Math.max(0, parseInt(get("blockCodAfterRefusals"), 10) || 0),
       returnsEnabled:        get("returnsEnabled") === "true",
@@ -441,6 +443,8 @@ export default function Settings() {
   const [dispatchCutoffHour,    setDispatchCutoffHour]    = useState(String(settings.dispatchCutoffHour ?? 14));
   const [processingDays,        setProcessingDays]        = useState(String(settings.processingDays ?? 0));
   const [validateAddresses,     setValidateAddresses]     = useState(settings.validateAddresses !== false);
+  const [autoFillZip,           setAutoFillZip]           = useState(!!settings.autoFillZip);
+  const [writeZipToShopify,     setWriteZipToShopify]     = useState(!!settings.writeZipToShopify);
   const [refusalWarnThreshold,  setRefusalWarnThreshold]  = useState(String(settings.refusalWarnThreshold ?? 1));
   const [blockCodAfterRefusals, setBlockCodAfterRefusals] = useState(String(settings.blockCodAfterRefusals ?? 0));
   const [returnsEnabled,        setReturnsEnabled]        = useState(!!settings.returnsEnabled);
@@ -598,7 +602,7 @@ export default function Settings() {
       fgoEnabled: String(fgoEnabled), fgoSandbox: String(fgoSandbox), fgoCui, fgoSeries, fgoTVA, fgoCurrency,
       freeShippingThreshold, freeShippingScope, showDeliveryEstimate: String(showDeliveryEstimate),
       dispatchCutoffHour, processingDays,
-      validateAddresses: String(validateAddresses), refusalWarnThreshold, blockCodAfterRefusals,
+      validateAddresses: String(validateAddresses), autoFillZip: String(autoFillZip), writeZipToShopify: String(writeZipToShopify), refusalWarnThreshold, blockCodAfterRefusals,
       returnsEnabled: String(returnsEnabled), returnsWindowDays, returnsCourier, returnsInstructions,
       autoCourierMode, autoCourierPrices: JSON.stringify(autoCourierPrices),
       routingRules: JSON.stringify(routingRules.filter((rule) => rule.courier)),
@@ -673,7 +677,7 @@ export default function Settings() {
       dpdEnabled, dpdUsername, dpdPassword, dpdServiceId, dpdClientId, dpdLabelSize, dpdHomeDeliveryFee, dpdPickupFee,
       fgoEnabled, fgoSandbox, fgoCui, fgoPrivateKey, fgoSeries, fgoTVA, fgoCurrency,
       freeShippingThreshold, freeShippingScope, showDeliveryEstimate, dispatchCutoffHour, processingDays,
-      validateAddresses, refusalWarnThreshold, blockCodAfterRefusals, returnsEnabled, returnsWindowDays, returnsCourier, returnsInstructions,
+      validateAddresses, autoFillZip, writeZipToShopify, refusalWarnThreshold, blockCodAfterRefusals, returnsEnabled, returnsWindowDays, returnsCourier, returnsInstructions,
       autoCourierMode, autoCourierPrices,
       routingRules, submit]);
 
@@ -1543,6 +1547,11 @@ export default function Settings() {
                         <Text variant="headingMd" fontWeight="semibold">{t("checks_title")}</Text>
                         <FormLayout>
                           <Checkbox label={t("checks_address")} checked={validateAddresses} onChange={setValidateAddresses} helpText={t("checks_address_help")} />
+                          <Checkbox label={t("zip_autofill")} checked={autoFillZip} onChange={setAutoFillZip} helpText={t("zip_autofill_help")} />
+                          <Box paddingInlineStart="600">
+                            <Checkbox label={t("zip_write_shopify")} checked={writeZipToShopify} onChange={setWriteZipToShopify} helpText={t("zip_write_shopify_help")} />
+                          </Box>
+                          <Text tone="subdued" variant="bodySm">{t("zip_sources")}</Text>
                           <TextField label={t("checks_refusals")} value={refusalWarnThreshold} onChange={setRefusalWarnThreshold} type="number" min="0" max="10" helpText={t("checks_refusals_help")} autoComplete="off" />
                           <TextField label={t("checks_block_cod")} value={blockCodAfterRefusals} onChange={setBlockCodAfterRefusals} type="number" min="0" max="10" helpText={t("checks_block_cod_help")} autoComplete="off" />
                         </FormLayout>

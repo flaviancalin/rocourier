@@ -1,6 +1,11 @@
 // Strings for Settings → Automatizări: Shopify status sync, merchant alerts, restock on return, AWB defaults
 export const T_AUTO = {
   ro: {
+    zip_autofill: "Completează automat codul poștal",
+    zip_autofill_help: "La o comandă nouă fără cod poștal (sau cu unul greșit ca format), Picklo îl ia din nomenclatorul Poștei Române după localitate, stradă și număr. Codurile care nu se potrivesc cu localitatea apar ca avertisment, cu butonul de corectare.",
+    zip_write_shopify: "Scrie codul corectat și în comanda din Shopify",
+    zip_write_shopify_help: "Altfel îl schimbă doar în Picklo (pe AWB). În Shopify se actualizează adresa de livrare a comenzii.",
+    zip_sources: "Coduri poștale: Poșta Română (nomenclator 2016, data.gov.ro, OGL-ROU-1.0) și © OpenStreetMap contributors (ODbL) pentru străzile noi.",
     auto_returned_cancel: "Colet returnat/refuzat → anulează comanda în Shopify",
     auto_returned_restock: "Pune produsele înapoi în stoc la anulare",
     auto_returned_restock_help: "Oprește dacă verifici coletul întors înainte să-l repui în stoc.",
@@ -29,6 +34,11 @@ export const T_AUTO = {
     awb_payer_sender: "Expeditorul (contul meu)",
   },
   en: {
+    zip_autofill: "Fill in the postal code automatically",
+    zip_autofill_help: "When a new order has no postal code (or a malformed one), Picklo looks it up in the Romanian Post nomenclator from the locality, street and number. Codes that don't match the locality show as a warning with a fix button.",
+    zip_write_shopify: "Also save the corrected code on the Shopify order",
+    zip_write_shopify_help: "Otherwise it only changes in Picklo (on the AWB). In Shopify the order's shipping address is updated.",
+    zip_sources: "Postal codes: Romanian Post (2016 nomenclator, data.gov.ro, OGL-ROU-1.0) and © OpenStreetMap contributors (ODbL) for newer streets.",
     auto_returned_cancel: "Returned/refused → cancel the order in Shopify",
     auto_returned_restock: "Put the items back in stock when cancelling",
     auto_returned_restock_help: "Turn off if you check returned parcels before restocking them.",
@@ -57,6 +67,11 @@ export const T_AUTO = {
     awb_payer_sender: "Sender (my account)",
   },
   de: {
+    zip_autofill: "Postleitzahl automatisch ergänzen",
+    zip_autofill_help: "Fehlt bei einer neuen Bestellung die Postleitzahl (oder ist sie ungültig), sucht Picklo sie im Verzeichnis der Rumänischen Post nach Ort, Straße und Hausnummer. Unpassende Postleitzahlen werden als Warnung mit Korrektur-Button angezeigt.",
+    zip_write_shopify: "Korrigierte Postleitzahl auch in der Shopify-Bestellung speichern",
+    zip_write_shopify_help: "Sonst wird sie nur in Picklo (auf dem AWB) geändert. In Shopify wird die Lieferadresse der Bestellung aktualisiert.",
+    zip_sources: "Postleitzahlen: Rumänische Post (Verzeichnis 2016, data.gov.ro, OGL-ROU-1.0) und © OpenStreetMap contributors (ODbL) für neuere Straßen.",
     auto_returned_cancel: "Retoure/verweigert → Bestellung in Shopify stornieren",
     auto_returned_restock: "Artikel beim Stornieren zurück ins Lager buchen",
     auto_returned_restock_help: "Ausschalten, wenn du Retouren vor dem Einlagern prüfst.",
@@ -85,6 +100,11 @@ export const T_AUTO = {
     awb_payer_sender: "Absender (mein Konto)",
   },
   hu: {
+    zip_autofill: "Irányítószám automatikus kitöltése",
+    zip_autofill_help: "Ha egy új rendelésnél hiányzik az irányítószám (vagy hibás a formátuma), a Picklo a Román Posta jegyzékéből keresi ki település, utca és házszám alapján. A településhez nem illő kódok figyelmeztetésként jelennek meg, javító gombbal.",
+    zip_write_shopify: "A javított kód mentése a Shopify-rendelésbe is",
+    zip_write_shopify_help: "Különben csak a Picklóban (az AWB-n) változik. A Shopifyban a rendelés szállítási címe frissül.",
+    zip_sources: "Irányítószámok: Román Posta (2016-os jegyzék, data.gov.ro, OGL-ROU-1.0) és © OpenStreetMap contributors (ODbL) az újabb utcákhoz.",
     auto_returned_cancel: "Visszaküldve/megtagadva → rendelés törlése a Shopify-ban",
     auto_returned_restock: "Törléskor a termékek visszakerülnek a készletbe",
     auto_returned_restock_help: "Kapcsold ki, ha a visszaérkezett csomagot ellenőrzöd, mielőtt készletre veszed.",
@@ -113,6 +133,11 @@ export const T_AUTO = {
     awb_payer_sender: "Feladó (a fiókom)",
   },
   cs: {
+    zip_autofill: "Automaticky doplnit PSČ",
+    zip_autofill_help: "Když nová objednávka nemá PSČ (nebo má neplatné), Picklo ho najde v seznamu Rumunské pošty podle obce, ulice a čísla. PSČ, která neodpovídají obci, se zobrazí jako upozornění s tlačítkem pro opravu.",
+    zip_write_shopify: "Uložit opravené PSČ i do objednávky v Shopify",
+    zip_write_shopify_help: "Jinak se změní jen v Picklo (na AWB). V Shopify se aktualizuje doručovací adresa objednávky.",
+    zip_sources: "PSČ: Rumunská pošta (seznam 2016, data.gov.ro, OGL-ROU-1.0) a © OpenStreetMap contributors (ODbL) pro novější ulice.",
     auto_returned_cancel: "Vráceno/odmítnuto → zrušit objednávku v Shopify",
     auto_returned_restock: "Při zrušení vrátit zboží na sklad",
     auto_returned_restock_help: "Vypni, pokud vrácené balíky kontroluješ před naskladněním.",

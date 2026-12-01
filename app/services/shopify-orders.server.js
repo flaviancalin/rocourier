@@ -77,3 +77,22 @@ export async function copyCustomerPhoneToShipping(admin, shopifyOrderId) {
   if (res.orderUpdate.userErrors.length) throw new Error(res.orderUpdate.userErrors.map((e) => e.message).join("; "));
   return phone;
 }
+
+// Changes fields of the order's shipping address (zip, city, provinceCode) and keeps the rest.
+// orderUpdate replaces the whole address, so the current one is read first.
+export async function updateShopifyShippingAddress(admin, shopifyOrderId, patch) {
+  const id = gid(shopifyOrderId);
+  const data = await gql(admin, `
+    query OrderAddress($id: ID!) { order(id: $id) { shippingAddress {
+      address1 address2 city company countryCodeV2 firstName lastName phone provinceCode zip
+    } } }`, { id });
+  const a = data.order?.shippingAddress;
+  if (!a) throw new Error("Comanda nu are adresă de livrare în Shopify");
+  const { countryCodeV2, ...rest } = a;
+  const address = { ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v != null)), countryCode: countryCodeV2, ...patch };
+  const res = await gql(admin, `
+    mutation orderUpdate($input: OrderInput!) { orderUpdate(input: $input) { userErrors { field message } } }`,
+    { input: { id, shippingAddress: address } });
+  const errors = res.orderUpdate.userErrors;
+  if (errors.length) throw new Error(errors.map((e) => e.message).join("; "));
+}

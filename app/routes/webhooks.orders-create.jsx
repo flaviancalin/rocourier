@@ -13,6 +13,7 @@ import { orderWarnings } from "../services/order-checks.server.js";
 import { chooseCourier } from "../services/courier-choice.server.js";
 import { logActivity } from "../services/activity.server.js";
 import { sendMerchantAlert } from "../services/merchant-alerts.server.js";
+import { autoFillZip } from "../services/address-fix.server.js";
 
 const alertFailure = (settings, order, detail) =>
   settings.alertOnAutomationError ? sendMerchantAlert(settings, "automation", order, { detail }).catch(() => {}) : null;
@@ -44,6 +45,13 @@ export const action = async ({ request }) => {
 async function runOrderCreatedAutomations(shop, payload, order) {
   const settings = await prisma.shopSettings.findUnique({ where: { shop } });
   if (!settings) return;
+
+  // Missing / malformed postal code → fill it from the address before AWB and invoice
+  if (settings.autoFillZip) {
+    let admin = null;
+    if (settings.writeZipToShopify) admin = (await unauthenticated.admin(shop).catch(() => ({}))).admin || null;
+    await autoFillZip({ shop, order, settings, admin }).catch((e) => logError("auto zip", e, { order: order.shopifyOrderName }));
+  }
 
   // Missing shipping phone → couriers reject the AWB and lockers can't send the code
   await onOrderCreated(shop, settings, order);

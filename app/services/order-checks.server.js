@@ -3,6 +3,7 @@
 // and the merchant's courier routing rules.
 import { prisma } from "../db.server.js";
 import { normalizeRoPhone, isValidRoZip, parseRoStreet, normalizeName } from "../utils/address.js";
+import { withZipAdvice } from "./address-fix.server.js";
 
 const isRomania = (country) => !country || /^(ro|romania|românia)$/i.test(String(country).trim());
 
@@ -63,7 +64,7 @@ export async function refusalHistory(shop, order) {
 
 // Issues + refusal warning for one order, honoring the shop's settings.
 export async function orderWarnings(shop, order, settings) {
-  const issues = settings?.validateAddresses === false ? [] : checkOrderData(order);
+  const issues = settings?.validateAddresses === false ? [] : await withZipAdvice(order, checkOrderData(order));
   const threshold = settings?.refusalWarnThreshold ?? 1;
   if (threshold > 0) {
     const history = await refusalHistory(shop, order);
@@ -99,7 +100,7 @@ export async function warningsForOrders(shop, orders, settings) {
     }
   }
   for (const o of orders) {
-    const issues = settings?.validateAddresses === false ? [] : checkOrderData(o);
+    const issues = settings?.validateAddresses === false ? [] : await withZipAdvice(o, checkOrderData(o));
     if (threshold > 0) {
       const phone = normalizeRoPhone(o.customerPhone);
       const email = o.customerEmail?.toLowerCase();
