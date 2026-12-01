@@ -1178,6 +1178,13 @@ export default function OrdersPage() {
                                   {o.packageCount > 1 ? ` · ${o.packageCount} colete` : ""}
                                 </div>
                               </div>
+
+                              {/* Orders without AWB: the order page (invoice, checks) is reachable too */}
+                              {!o.awbNumber && (
+                                <div style={{ alignSelf:"end" }}>
+                                  <Button size="micro" onClick={() => navigate(`/app/order-detail/${o.id}`)}>{t("order_details")}</Button>
+                                </div>
+                              )}
                             </div>
                           </div>
                         )}
