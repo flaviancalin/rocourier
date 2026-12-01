@@ -35,6 +35,9 @@ export function InvoiceStep({ setup, order, value, onChange, email, standalone =
         {standalone ? <span /> : <Checkbox label={<Text fontWeight="semibold">{t("inv_issue")}</Text>} checked={value.issue} onChange={set("issue")} />}
         <Badge>{t("inv_provider", { provider: setup.providerName, series: setup.series || "—" })}</Badge>
       </InlineStack>
+      {!setup.series && (
+        <Banner tone="warning" action={{ content: t("inv_open_settings"), url: "/app/settings" }}><Text>{t("inv_no_series")}</Text></Banner>
+      )}
       {setup.auto && !standalone && <Text tone="subdued" variant="bodySm">{t("inv_auto_note", { when: t(`inv_auto_${setup.auto}`) })}</Text>}
       {value.issue && (
         <BlockStack gap="300">

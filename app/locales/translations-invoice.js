@@ -1,6 +1,7 @@
 // Strings for manual invoicing: the AWB wizard's "Facturare" step, the invoice card, bulk issue
 export const T_INVOICE = {
   ro: {
+    inv_no_series: "Nu ai setat seria facturii. Completeaz-o în Setări → Facturare, altfel factura nu se poate emite.",
     step_billing: "Facturare",
     inv_issue: "Emite factură",
     inv_provider: "{provider} · seria {series}",
@@ -52,6 +53,7 @@ export const T_INVOICE = {
     inv_cancel_btn: "Renunță",
   },
   en: {
+    inv_no_series: "No invoice series set. Add it in Settings → Invoicing, otherwise the invoice cannot be issued.",
     step_billing: "Billing",
     inv_issue: "Issue invoice",
     inv_provider: "{provider} · series {series}",
@@ -103,6 +105,7 @@ export const T_INVOICE = {
     inv_cancel_btn: "Cancel",
   },
   de: {
+    inv_no_series: "Keine Rechnungsserie festgelegt. Trage sie unter Einstellungen → Rechnungen ein, sonst kann die Rechnung nicht ausgestellt werden.",
     step_billing: "Rechnung",
     inv_issue: "Rechnung ausstellen",
     inv_provider: "{provider} · Serie {series}",
@@ -154,6 +157,7 @@ export const T_INVOICE = {
     inv_cancel_btn: "Abbrechen",
   },
   hu: {
+    inv_no_series: "Nincs megadva számlasorozat. Add meg itt: Beállítások → Számlázás, különben a számla nem állítható ki.",
     step_billing: "Számlázás",
     inv_issue: "Számla kiállítása",
     inv_provider: "{provider} · {series} sorozat",
@@ -205,6 +209,7 @@ export const T_INVOICE = {
     inv_cancel_btn: "Mégse",
   },
   cs: {
+    inv_no_series: "Není nastavena řada faktur. Doplň ji v Nastavení → Fakturace, jinak fakturu nelze vystavit.",
     step_billing: "Fakturace",
     inv_issue: "Vystavit fakturu",
     inv_provider: "{provider} · řada {series}",

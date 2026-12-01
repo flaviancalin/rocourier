@@ -178,6 +178,7 @@ export async function issueInvoice(shop, dbOrder, orderData, opts = {}) {
   const settings = await prisma.shopSettings.findUnique({ where: { shop } });
   const cfg = invoiceProviderConfig(settings);
   if (!cfg) return { skipped: "invoicing_off" };
+  if (!cfg.series) throw new Error("Seria facturii nu e setată (Setări → Facturare)");
 
   const data = applyInvoiceOptions(orderData, opts);
   // A new invoice after a storno / cancellation needs its own idempotency key
